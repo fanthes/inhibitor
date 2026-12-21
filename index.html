@@ -1,11 +1,252 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8">
-  <title>AI Bridge Test</title>
+<meta charset="UTF-8">
+<title>Mini Platformer</title>
+<style>
+  body {
+    margin: 0;
+    background: #1e1e2f;
+    color: #fff;
+    font-family: system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+  }
+  canvas {
+    background: #87ceeb;
+    border: 4px solid #333;
+    border-radius: 8px;
+    display: block;
+  }
+  .info {
+    margin-top: 10px;
+    font-size: 14px;
+    color: #ccc;
+  }
+</style>
 </head>
 <body>
-  <h1>GitHub AI Bridge Çalışıyor!</h1>
-  <p>Bu dosya AI tarafından otomatik oluşturuldu.</p>
+<canvas id="game" width="800" height="500"></canvas>
+<div class="info">Hareket: A / D veya ← / → &nbsp;|&nbsp; Zıpla: W / ↑ / Boşluk &nbsp;|&nbsp; Yeniden: R</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+
+// Oyuncu
+const player = {
+  x: 50,
+  y: 380,
+  w: 32,
+  h: 40,
+  vx: 0,
+  vy: 0,
+  speed: 4,
+  jump: -12,
+  grounded: false
+};
+
+// Platformlar
+const platforms = [
+  { x: 0, y: 460, w: 800, h: 40 },      // zemin
+  { x: 180, y: 370, w: 140, h: 20 },
+  { x: 420, y: 300, w: 140, h: 20 },
+  { x: 640, y: 230, w: 120, h: 20 },
+  { x: 300, y: 190, w: 120, h: 20 }
+];
+
+// Toplanacak yıldızlar
+const coins = [
+  { x: 230, y: 330, r: 10, taken: false },
+  { x: 470, y: 260, r: 10, taken: false },
+  { x: 340, y: 150, r: 10, taken: false }
+];
+
+// Bitiş kapısı
+const goal = { x: 710, y: 150, w: 40, h: 80 };
+
+let won = false;
+
+// Tuşlar
+const keys = {};
+window.addEventListener("keydown", (e) => {
+  keys[e.code] = true;
+  if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+  if (e.code === "KeyR") resetGame();
+});
+window.addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+});
+
+function resetGame() {
+  player.x = 50;
+  player.y = 380;
+  player.vx = 0;
+  player.vy = 0;
+  player.grounded = false;
+  coins.forEach(c => c.taken = false);
+  won = false;
+}
+
+// Çarpışma yardımcı
+function rectsIntersect(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function update() {
+  if (won) return;
+
+  // Yatay hareket
+  player.vx = 0;
+  if (keys["KeyA"] || keys["ArrowLeft"]) player.vx = -player.speed;
+  if (keys["KeyD"] || keys["ArrowRight"]) player.vx = player.speed;
+
+  // Zıplama
+  if ((keys["KeyW"] || keys["ArrowUp"] || keys["Space"]) && player.grounded) {
+    player.vy = player.jump;
+    player.grounded = false;
+  }
+
+  // Yerçekimi
+  player.vy += 0.8;
+  if (player.vy > 18) player.vy = 18;
+
+  // X ekseni hareket + çarpışma
+  player.x += player.vx;
+  for (const p of platforms) {
+    if (rectsIntersect(player, p)) {
+      if (player.vx > 0) player.x = p.x - player.w;
+      else if (player.vx < 0) player.x = p.x + p.w;
+    }
+  }
+
+  // Ekran sınırları
+  if (player.x < 0) player.x = 0;
+  if (player.x + player.w > W) player.x = W - player.w;
+
+  // Y ekseni hareket + çarpışma
+  player.grounded = false;
+  player.y += player.vy;
+  for (const p of platforms) {
+    if (rectsIntersect(player, p)) {
+      if (player.vy > 0) {
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.grounded = true;
+      } else if (player.vy < 0) {
+        player.y = p.y + p.h;
+        player.vy = 0;
+      }
+    }
+  }
+
+  // Aşağı düşerse başa dön
+  if (player.y > H + 100) {
+    player.x = 50;
+    player.y = 380;
+    player.vx = 0;
+    player.vy = 0;
+  }
+
+  // Yıldızları topla
+  const pCenter = {
+    x: player.x + player.w / 2,
+    y: player.y + player.h / 2
+  };
+  for (const c of coins) {
+    if (c.taken) continue;
+    const dx = pCenter.x - c.x;
+    const dy = pCenter.y - c.y;
+    if (dx * dx + dy * dy < (c.r + 20) * (c.r + 20)) {
+      c.taken = true;
+    }
+  }
+
+  // Kapıya ulaşınca kazan
+  if (rectsIntersect(player, goal)) {
+    won = true;
+  }
+}
+
+function draw() {
+  // Gökyüzü
+  ctx.fillStyle = "#87ceeb";
+  ctx.fillRect(0, 0, W, H);
+
+  // Bulutlar (dekor)
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  ctx.beginPath();
+  ctx.arc(120, 80, 30, 0, Math.PI * 2);
+  ctx.arc(150, 70, 35, 0, Math.PI * 2);
+  ctx.arc(180, 80, 25, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Platformlar
+  for (const p of platforms) {
+    ctx.fillStyle = "#8b4513";
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = "#228b22";
+    ctx.fillRect(p.x, p.y, p.w, 6);
+  }
+
+  // Yıldızlar
+  for (const c of coins) {
+    if (c.taken) continue;
+    ctx.fillStyle = "#ffd700";
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#b8860b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Kapı
+  ctx.fillStyle = "#8b0000";
+  ctx.fillRect(goal.x, goal.y, goal.w, goal.h);
+  ctx.fillStyle = "#ffd700";
+  ctx.fillRect(goal.x + 6, goal.y + 8, goal.w - 12, goal.h - 16);
+  ctx.fillStyle = "#8b0000";
+  ctx.fillRect(goal.x + 12, goal.y + 14, goal.w - 24, goal.h - 28);
+
+  // Oyuncu
+  ctx.fillStyle = "#1e90ff";
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+  // Gözler
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(player.x + 6, player.y + 8, 6, 6);
+  ctx.fillRect(player.x + 20, player.y + 8, 6, 6);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(player.x + 8, player.y + 10, 3, 3);
+  ctx.fillRect(player.x + 22, player.y + 10, 3, 3);
+
+  // Kazanma ekranı
+  if (won) {
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 42px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText("KAZANDIN! 🎉", W / 2, H / 2 - 20);
+    ctx.font = "20px system-ui";
+    ctx.fillText("Tekrar oynamak için R'ye bas", W / 2, H / 2 + 30);
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+</script>
 </body>
 </html>
